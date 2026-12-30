@@ -1,0 +1,151 @@
+import Foundation
+import Testing
+@testable import GMR5XCore
+
+@Suite("GMR5-X band plan and Part 95E validation")
+struct GMRSBandPlanTests {
+    @Test("Factory preset has 22 GMRS, 8 repeaters, 10 NOAA WX and zero errors")
+    func factoryPresetValid() {
+        let preset = GMR5XCodeplug.factoryPreset()
+        #expect(preset.populatedChannels.count == 40)
+        #expect(preset.channels.count == GMR5XChannel.maxChannels)
+        #expect(!preset.hasErrors)
+        #expect(preset.validationIssues.isEmpty)
+        #expect(preset.populatedChannels.filter { $0.bank == .gmrs }.count == 22)
+        #expect(preset.populatedChannels.filter { $0.bank == .repeater }.count == 8)
+        #expect(preset.populatedChannels.filter { $0.bank == .weather }.count == 10)
+    }
+
+    @Test("Rejects high power and wide bandwidth on Ch 8–14 (467 MHz interstitial)")
+    func rejectsIllegalInterstitial() {
+        let bad = GMR5XChannel(
+            number: 8,
+            name: "GMRS 8",
+            rxFrequencyMHz: 467.5625,
+            duplex: .none,
+            power: .high,
+            bandwidth: .wide
+        )
+        let issues = GMRSBandPlan.validate(bad)
+        #expect(issues.count == 2)
+        #expect(issues.allSatisfy { $0.severity == .error })
+    }
+
+    @Test("Allows listen-only VHF/UHF frequencies and rejects out-of-band")
+    func receiveOnlyAndOutOfBand() {
+        let vhf = GMR5XChannel(number: 50, name: "2M CALL", rxFrequencyMHz: 146.5200, duplex: .off)
+        #expect(GMRSBandPlan.validate(vhf).isEmpty)
+
+        let badTX = GMR5XChannel(number: 51, name: "BAD TX", rxFrequencyMHz: 146.5200, duplex: .none)
+        #expect(GMRSBandPlan.validate(badTX).contains { $0.severity == .error })
+
+        let outOfBand = GMR5XChannel(number: 52, name: "AIR", rxFrequencyMHz: 118.0000, duplex: .off)
+        #expect(GMRSBandPlan.validate(outOfBand).contains { $0.severity == .error })
+    }
+}
+
+@Suite("CHIRP CSV round-trip")
+struct CHIRPCsvTests {
+    @Test("Exports and re-imports simplex, repeater, CTCSS, DCS, and RX-only channels")
+    func roundTrip() throws {
+        let originals = [
+            GMR5XChannel(number: 1, name: "TRAIL 1", rxFrequencyMHz: 462.5625, duplex: .none, power: .high, bandwidth: .wide, notes: "Camp, North"),
+            GMR5XChannel(number: 23, name: "LOCAL RP", rxFrequencyMHz: 462.6500, duplex: .plus, offsetMHz: 5.0, rxTone: .ctcss(141.3), txTone: .ctcss(141.3), power: .high, bandwidth: .wide),
+            GMR5XChannel(number: 24, name: "DCS TEST", rxFrequencyMHz: 462.6750, duplex: .plus, offsetMHz: 5.0, rxTone: .dcs(23, .normal), txTone: .dcs(23, .normal), power: .high, bandwidth: .wide),
+            GMR5XChannel(number: 25, name: "SPLIT T", rxFrequencyMHz: 462.7000, duplex: .plus, offsetMHz: 5.0, rxTone: .none, txTone: .ctcss(88.5), power: .high, bandwidth: .wide),
+            GMR5XChannel(number: 31, name: "NOAA WX1", rxFrequencyMHz: 162.5500, duplex: .off, power: .low, bandwidth: .wide, scanSkip: true),
+        ]
+        let csv = CHIRPCsv.export(originals)
+        let parsed = try CHIRPCsv.parse(csv)
+        #expect(parsed.count == originals.count)
+        for (a, b) in zip(originals, parsed) {
+            #expect(a.number == b.number)
+            #expect(a.name == b.name)
+            #expect(abs(a.rxFrequencyMHz - b.rxFrequencyMHz) < 0.0001)
+            #expect(a.duplex == b.duplex)
+            #expect(a.rxTone == b.rxTone)
+            #expect(a.txTone == b.txTone)
+            #expect(a.power == b.power)
+            #expect(a.bandwidth == b.bandwidth)
+            #expect(a.scanSkip == b.scanSkip)
+            #expect(a.notes == b.notes)
+        }
+    }
+
+    @Test("Rejects CSV without Frequency column")
+    func missingColumn() {
+        #expect(throws: CHIRPCsv.CSVError.missingColumn("Frequency")) {
+            try CHIRPCsv.parse("Location,Name\n1,Test\n")
+        }
+    }
+}
+
+@Suite("Codeplug persistence, diffing, and golden backups")
+struct CodeplugAndBackupTests {
+    @Test("JSON encode/decode round-trip and diff detection")
+    func codeplugAndDiff() throws {
+        let base = GMR5XCodeplug.factoryPreset()
+        var edited = base
+        edited.channels[0].name = "BASECAMP"
+        edited.channels[40] = GMR5XChannel(number: 41, name: "MURS 1", rxFrequencyMHz: 151.8200, duplex: .off)
+        edited.settings.rogerBeep = true
+
+        let decoded = try GMR5XCodeplug.decodeJSON(edited.encodeJSON())
+        #expect(decoded == edited)
+
+        let diff = CodeplugDiff.between(base, edited)
+        #expect(diff.channelChanges.count == 2)
+        #expect(diff.channelChanges.first?.kind == .modified)
+        #expect(diff.channelChanges.last?.kind == .added)
+        #expect(diff.settingChanges == ["Roger beep: false → true"])
+    }
+
+    @Test("Golden backup verifies SHA-256 and detects tampering")
+    func goldenBackupIntegrity() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MacGMR5X-backup-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let store = GoldenBackupStore(directory: dir)
+        let saved = try store.saveCodeplug(.factoryPreset(), label: "Test golden")
+        let loaded = try store.loadCodeplug(for: saved)
+        #expect(loaded.populatedChannels.count == 40)
+        #expect(store.list().count == 1)
+
+        // Tamper with the file and verify integrity check fails.
+        let url = store.fileURL(for: saved)
+        var bytes = try Data(contentsOf: url)
+        bytes[0] ^= 0xFF
+        try bytes.write(to: url)
+        #expect(throws: GoldenBackupStore.BackupError.self) {
+            try store.loadCodeplug(for: saved)
+        }
+    }
+
+    @Test("Simulated radio protocol reads and writes cleanly")
+    func simulatorRoundTrip() async throws {
+        let sim = SimulatedRadioProtocol()
+        var (cp, raw) = try await sim.readCodeplug()
+        #expect(raw != nil)
+        cp.channels[0].name = "NEWNAME"
+        try await sim.writeCodeplug(cp)
+        let (after, _) = try await sim.readCodeplug()
+        #expect(after.channels[0].name == "NEWNAME")
+    }
+
+    @Test("Probe exchange hex and ASCII formatting + JSONL export")
+    func probeFormatting() throws {
+        let ex = ProbeExchange(baudRate: 9600, probeName: "Test", tx: Data([0x50, 0xBB]), rx: Data([0x06, 0x41, 0x42]))
+        #expect(ex.gotReply)
+        #expect(ex.txHex == "50 bb")
+        #expect(ex.rxHex == "06 41 42")
+        #expect(ex.rxASCII == ".AB")
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("probe-\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try ProtocolProbe.writeJSONL([ex], to: url)
+        let text = try String(contentsOf: url, encoding: .utf8)
+        #expect(text.contains("9600"))
+        #expect(text.contains("06 41 42"))
+    }
+}

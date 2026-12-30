@@ -1,0 +1,7 @@
+.build/
+.swiftpm/
+App/MacGMR5X.xcodeproj/
+dist/
+LocalData/
+.DS_Store
+*.xcuserstate
