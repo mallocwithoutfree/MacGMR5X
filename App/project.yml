@@ -13,6 +13,10 @@ targets:
     platform: macOS
     sources:
       - path: MacGMR5X
+      # Icon Composer document (Liquid Glass). Layers drawn by tools/icon/render.swift.
+      - path: AppIcon.icon
+        type: file
+        buildPhase: resources
     dependencies:
       - package: MacGMR5XPackage
         product: GMR5XCore
@@ -24,6 +28,7 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "6.0"
         MACOSX_DEPLOYMENT_TARGET: "27.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_HARDENED_RUNTIME: YES
         CODE_SIGN_ENTITLEMENTS: MacGMR5X/MacGMR5X.entitlements
         CODE_SIGN_STYLE: Manual
