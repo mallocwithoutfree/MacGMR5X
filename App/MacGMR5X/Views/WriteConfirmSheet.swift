@@ -16,7 +16,9 @@ struct WriteConfirmSheet: View {
             StatusLine(
                 kind: errors.isEmpty ? .neutral : .problem,
                 text: errors.isEmpty
-                    ? "Target: Simulated GMR5-X. A verified golden backup is saved automatically before writing. Live hardware writes unlock after the K1 cable capture."
+                    ? (model.canWriteHardware
+                        ? "Target: GMR5-X via TH-UV88 (57600 baud). A verified raw 8,864-byte backup is saved first; untouched calibration bytes and 0x1680–0x1940 are preserved."
+                        : "Target: Simulated GMR5-X. Read from your real GMR5-X first to enable live hardware writes.")
                     : "Fix \(errors.count) FCC Part 95E error\(errors.count == 1 ? "" : "s") before writing."
             )
 
@@ -60,9 +62,16 @@ struct WriteConfirmSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                 Button {
-                    Task { await model.writeToSimulator() }
+                    Task {
+                        if model.canWriteHardware {
+                            await model.writeToRadio()
+                        } else {
+                            await model.writeToSimulator()
+                        }
+                    }
                 } label: {
-                    Label("Back Up & Write (Simulator)", systemImage: "checkmark.circle.fill")
+                    Label(model.canWriteHardware ? "Back Up & Write to GMR5-X" : "Back Up & Write (Simulator)",
+                          systemImage: "checkmark.circle.fill")
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!errors.isEmpty || diff.isEmpty || model.busyMessage != nil)

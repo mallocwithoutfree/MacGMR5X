@@ -12,6 +12,7 @@ public enum ChannelBank: String, Codable, CaseIterable, Sendable, Identifiable {
 
 public enum PowerLevel: String, Codable, CaseIterable, Sendable, Identifiable {
     case high = "High"
+    case mid = "Mid"
     case low = "Low"
 
     public var id: String { rawValue }
@@ -19,7 +20,8 @@ public enum PowerLevel: String, Codable, CaseIterable, Sendable, Identifiable {
     public var wattsLabel: String {
         switch self {
         case .high: "5 W"
-        case .low: "0.5–1 W"
+        case .mid: "2.5 W"
+        case .low: "0.5 W"
         }
     }
 }
@@ -77,7 +79,7 @@ public enum ToneSetting: Codable, Equatable, Hashable, Sendable {
 
 public struct GMR5XChannel: Codable, Equatable, Identifiable, Sendable {
     public static let maxChannels = 200
-    public static let maxNameLength = 10
+    public static let maxNameLength = 16
 
     public var number: Int
     public var name: String

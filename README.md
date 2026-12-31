@@ -7,19 +7,26 @@ handheld radio, built with the same architecture and safety rules as `MacSDS`.
 
 ## Status
 
-- **Ready today (offline + simulator):**
-  - Full 200-channel codeplug model (`GMR5XCodeplug`, `.gmr5x` JSON) with a factory-style GMRS preset
-    (22 GMRS channels, 8 repeater channels RP15–RP22, 10 NOAA weather channels).
+- **Verified on real hardware (2026-12-31):**
+  - Rugged Radios **GMR5-X** (FCC ID `2AWYH-GMR5X`, firmware `B1.93`, internal ID `UV3X`, EEPROM
+    header `UV-88`) speaks the **TYT TH-UV88 protocol at 57600 8N1** (`FE FE EE EF ... FD`) over a
+    genuine FTDI `FT231X` Kenwood 2-pin (K1) USB-C cable (`BTECH PC03 USB-C`).
+  - Two consecutive full `0x22A0` (8,864-byte) reads matched byte-for-byte with 0 bad checksums,
+    decoding all 83 factory channels (`1`–`22` × 3 tones, `RPT 15`–`RPT 22`, `R PISMO`, `RGLAMIS`,
+    and `WEATHER1`–`WEATHER7`), 16-character names (`name[6]` + `extra_name[10]`), and active/skip
+    bitmaps.
+  - Writes patch ONLY changed channel fields and bitmaps on top of the last read raw image (skipping
+    `0x1680..<0x1940` just like the official programmer and CHIRP's `th_uv88`), after saving a
+    SHA-256 verified golden raw backup.
+- **Included:**
+  - Full 200-channel codeplug model (`GMR5XCodeplug`, `.gmr5x` JSON) with factory-style GMRS preset.
   - FCC Part 95E GMRS band plan, 50-tone CTCSS and 104-code DCS (N/I) tables, and live compliance
-    validation (e.g. enforcing 0.5 W narrowband on Ch 8–14, listen-only rules outside GMRS).
+    validation (enforcing 0.5 W narrowband on Ch 8–14, listen-only rules outside GMRS).
   - CHIRP CSV import and export.
   - SHA-256 verified golden backup store (`~/Library/Application Support/MacGMR5X/Backups/`).
-  - Diff & confirm-before-write sheet (`WriteConfirmSheet`) and simulated radio protocol.
+  - Diff & confirm-before-write sheet (`WriteConfirmSheet`) and built-in simulator for offline work.
   - POSIX serial transport (`IOKit` USB-serial discovery, exclusive `flock` + `TIOCEXCL`, raw termios)
-    and read-only multi-baud protocol prober with JSONL transcript capture (`gmr5xprobe`).
-- **Waiting on the USB-C K1 programming cable:**
-  - Live wire protocol capture and exact EEPROM memory map for the GMR5-X. Live hardware writes
-    stay gated until the real driver is implemented and verified against a golden raw backup.
+    and `gmr5xprobe` CLI (`ports`, `probe`, `dump`, `decode`, `default-codeplug`, `csv-check`).
 
 ## Build & test
 

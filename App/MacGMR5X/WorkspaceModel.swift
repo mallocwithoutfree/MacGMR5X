@@ -44,6 +44,17 @@ final class WorkspaceModel {
 
     let backupStore = GoldenBackupStore()
     private let simulator = SimulatedRadioProtocol()
+    private var liveProtocol: THUV88Protocol?
+    private(set) var lastRawImage: Data?
+    private(set) var lastSourceIsHardware = false
+
+    var hasLivePort: Bool {
+        selectedPortPath != nil
+    }
+
+    var canWriteHardware: Bool {
+        selectedPortPath != nil && lastRawImage != nil && lastSourceIsHardware
+    }
 
     init() {
         let preset = GMR5XCodeplug.factoryPreset()
@@ -261,6 +272,60 @@ final class WorkspaceModel {
     func revealBackupsFolder() {
         try? FileManager.default.createDirectory(at: backupStore.directory, withIntermediateDirectories: true)
         NSWorkspace.shared.open(backupStore.directory)
+    }
+
+    // MARK: Live radio (TH-UV88 / UV3X at 57600 8N1)
+
+    func readFromRadio() async {
+        guard let portPath = selectedPortPath else {
+            alertMessage = "Connect the GMR5-X USB-C K1 cable and click Refresh."
+            return
+        }
+        busyMessage = "Reading GMR5-X over \(portPath)…"
+        defer { busyMessage = nil }
+        do {
+            let proto = THUV88Protocol(portPath: portPath)
+            let (read, raw) = try await proto.readCodeplug()
+            if let raw {
+                let golden = try backupStore.saveRawImage(raw, label: "Golden EEPROM (GMR5-X read)")
+                note("Saved verified raw golden backup \(golden.fileName) (\(golden.sha256.prefix(12))…).")
+                lastRawImage = raw
+            }
+            liveProtocol = proto
+            lastSourceIsHardware = true
+            codeplug = read
+            baseline = read
+            selectedChannelID = read.populatedChannels.first?.number ?? 1
+            refreshBackups()
+            note("Read \(read.populatedChannels.count) active channels from GMR5-X.")
+        } catch {
+            alertMessage = "Read from GMR5-X failed: \(error.localizedDescription)"
+            note("Live read failed: \(error.localizedDescription)")
+        }
+    }
+
+    func writeToRadio() async {
+        guard let portPath = selectedPortPath, let baseRaw = lastRawImage else {
+            alertMessage = "Read from your GMR5-X first so MacGMR5X can save a verified raw backup and preserve untouched calibration bytes."
+            return
+        }
+        busyMessage = "Backing up and writing to GMR5-X…"
+        defer { busyMessage = nil }
+        do {
+            let golden = try backupStore.saveRawImage(baseRaw, label: "Pre-write raw backup (GMR5-X)")
+            let patched = try THUV88MemoryMap.encode(codeplug, onto: baseRaw)
+            let proto = THUV88Protocol(portPath: portPath)
+            try await proto.writeRawImage(patched)
+            lastRawImage = patched
+            liveProtocol = proto
+            baseline = codeplug
+            refreshBackups()
+            showWriteSheet = false
+            note("Backed up (\(golden.sha256.prefix(10))…) and wrote \(codeplug.populatedChannels.count) channels to GMR5-X.")
+        } catch {
+            alertMessage = "Write to GMR5-X failed: \(error.localizedDescription)"
+            note("Live write failed: \(error.localizedDescription)")
+        }
     }
 
     // MARK: Simulator read / write

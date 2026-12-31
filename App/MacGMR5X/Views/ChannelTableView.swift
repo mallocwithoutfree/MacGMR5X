@@ -79,7 +79,8 @@ struct ChannelWorkspaceView: View {
                         if ch.isEmpty || ch.isReceiveOnly {
                             Text("—").foregroundStyle(.tertiary)
                         } else {
-                            PillBadge(label: ch.power.rawValue, color: ch.power == .high ? .orange : .teal)
+                            PillBadge(label: ch.power.rawValue,
+                                      color: ch.power == .high ? .orange : (ch.power == .mid ? .yellow : .teal))
                         }
                     }
                     .width(min: 58, ideal: 66)

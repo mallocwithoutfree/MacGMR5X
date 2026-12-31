@@ -149,3 +149,67 @@ struct CodeplugAndBackupTests {
         #expect(text.contains("06 41 42"))
     }
 }
+
+@Suite("TH-UV88 / GMR5-X (UV3X) protocol & memory map")
+struct THUV88Tests {
+    @Test("Builds valid read/write frames and checksums")
+    func frameAndChecksum() {
+        let read = THUV88Protocol.makeReadFrame(address: 0x0020, length: 0x20)
+        #expect(read == Data([0xFE, 0xFE, 0xEE, 0xEF, 0xEB, 0x00, 0x00, 0x00, 0x20, 0x00, 0x20, 0xFD]))
+        #expect(THUV88Protocol.checksum(Data([0x00, 0x00, 0x00, 0x00])) == 0x00)
+        #expect(THUV88Protocol.checksum(Data([0x01, 0x02])) == 0xFD)
+    }
+
+    @Test("Round-trips simplex, repeater, CTCSS, DCS, RX-only, 16-char name and preserves untouched bytes")
+    func memoryMapRoundTrip() throws {
+        var base = Data(repeating: 0xA5, count: THUV88Protocol.memorySize)
+        // Mark an untouched byte in the protected calibration range to verify it is preserved.
+        base[0x1700] = 0x42
+        let cp = GMR5XCodeplug(channels: [
+            GMR5XChannel(number: 1, name: "GMRS 1 BASECAMP", rxFrequencyMHz: 462.5625, duplex: .none, power: .high, bandwidth: .narrow),
+            GMR5XChannel(number: 2, name: "R PISMO", rxFrequencyMHz: 462.6250, duplex: .plus, offsetMHz: 5.0, rxTone: .ctcss(141.3), txTone: .ctcss(141.3), power: .high, bandwidth: .wide),
+            GMR5XChannel(number: 3, name: "DCS TEST", rxFrequencyMHz: 467.5625, duplex: .none, rxTone: .dcs(23, .inverted), txTone: .dcs(23, .normal), power: .low, bandwidth: .narrow, scanSkip: true),
+            GMR5XChannel(number: 4, name: "WEATHER1", rxFrequencyMHz: 162.5500, duplex: .off, power: .low, bandwidth: .wide, scanSkip: true),
+        ])
+        let encoded = try THUV88MemoryMap.encode(cp, onto: base)
+        #expect(encoded[0x1700] == 0x42)
+        let decoded = try THUV88MemoryMap.decode(encoded, modelID: "UV3X")
+        #expect(decoded.populatedChannels.count == 4)
+
+        let c1 = decoded.channels[0]
+        #expect(c1.name == "GMRS 1 BASECAMP")
+        #expect(abs(c1.rxFrequencyMHz - 462.5625) < 0.0001)
+        #expect(c1.duplex == .none && c1.power == .high && c1.bandwidth == .narrow)
+
+        let c2 = decoded.channels[1]
+        #expect(c2.name == "R PISMO")
+        #expect(c2.duplex == .plus && abs(c2.offsetMHz - 5.0) < 0.0001)
+        #expect(c2.rxTone == .ctcss(141.3) && c2.txTone == .ctcss(141.3))
+
+        let c3 = decoded.channels[2]
+        #expect(c3.rxTone == .dcs(23, .inverted) && c3.txTone == .dcs(23, .normal))
+        #expect(c3.power == .low && c3.bandwidth == .narrow && c3.scanSkip)
+
+        let c4 = decoded.channels[3]
+        #expect(c4.name == "WEATHER1" && c4.duplex == .off && c4.scanSkip)
+    }
+
+    @Test("Decodes real GMR5-X golden dump when present in LocalData")
+    func goldenDumpDecode() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("LocalData/gmr5x-golden-2026-12-31.bin")
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let raw = try Data(contentsOf: url)
+        let cp = try THUV88MemoryMap.decode(raw, modelID: "UV3X")
+        #expect(cp.populatedChannels.count == 83)
+        #expect(cp.channels[0].name == "1")
+        #expect(abs(cp.channels[0].rxFrequencyMHz - 462.5625) < 0.0001)
+        #expect(cp.channels[74].name == "R PISMO")
+        #expect(cp.channels[75].name == "RGLAMIS")
+        #expect(cp.channels[76].name == "WEATHER1")
+        #expect(cp.channels[76].duplex == .off)
+    }
+}

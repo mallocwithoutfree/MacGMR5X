@@ -124,8 +124,10 @@ struct ProbeLabView: View {
 
                 Panel(title: "Connection", symbol: "cable.connector") {
                     StatusLine(
-                        kind: .attention,
-                        text: "Waiting for USB-C K1 cable: live hardware writes remain locked until the GMR5-X wire protocol is captured and verified."
+                        kind: model.hasLivePort ? .good : .neutral,
+                        text: model.hasLivePort
+                            ? "GMR5-X driver ready: TYT TH-UV88 protocol (UV3X) at 57600 8N1. Read always saves a verified raw golden backup first."
+                            : "Connect your FTDI USB-C K1 programming cable and click Refresh to read from the GMR5-X."
                     )
                     HStack {
                         Picker("Serial Port", selection: $model.selectedPortPath) {
@@ -140,11 +142,18 @@ struct ProbeLabView: View {
                     }
                     HStack(spacing: 12) {
                         Button {
+                            Task { await model.readFromRadio() }
+                        } label: {
+                            Label("Read GMR5-X", systemImage: "arrow.down.doc.fill")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(model.busyMessage != nil || model.selectedPortPath == nil)
+
+                        Button {
                             Task { await model.runProbe() }
                         } label: {
                             Label(model.isProbing ? "Probing…" : "Run Read-Only Probe", systemImage: "waveform.path.ecg")
                         }
-                        .buttonStyle(.borderedProminent)
                         .disabled(model.isProbing || model.selectedPortPath == nil)
 
                         Button("Export JSONL…") { model.exportProbeLog() }

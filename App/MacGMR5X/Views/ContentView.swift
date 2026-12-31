@@ -74,11 +74,17 @@ struct ContentView: View {
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {
-                    Task { await model.readFromSimulator() }
+                    Task {
+                        if model.hasLivePort {
+                            await model.readFromRadio()
+                        } else {
+                            await model.readFromSimulator()
+                        }
+                    }
                 } label: {
-                    Label("Read", systemImage: "arrow.down.doc")
+                    Label(model.hasLivePort ? "Read Radio" : "Read", systemImage: "arrow.down.doc")
                 }
-                .help("Read codeplug from Simulator (live hardware awaits cable probe)")
+                .help(model.hasLivePort ? "Read live GMR5-X over USB-serial (saves golden raw backup)" : "Read codeplug from Simulator")
                 .disabled(model.busyMessage != nil)
 
                 Button {

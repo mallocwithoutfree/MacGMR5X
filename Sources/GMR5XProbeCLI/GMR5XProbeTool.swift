@@ -7,7 +7,7 @@ struct GMR5XProbeCLI: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "gmr5xprobe",
         abstract: "Read-only serial prober and codeplug helper for the Rugged Radios GMR5-X.",
-        subcommands: [Ports.self, Probe.self, DefaultCodeplug.self, CSVCheck.self]
+        subcommands: [Ports.self, Probe.self, Dump.self, Decode.self, DefaultCodeplug.self, CSVCheck.self]
     )
 
     struct Ports: ParsableCommand {
@@ -53,6 +53,64 @@ struct GMR5XProbeCLI: AsyncParsableCommand {
                 let url = URL(fileURLWithPath: log)
                 try ProtocolProbe.writeJSONL(exchanges, to: url)
                 print("Saved JSONL transcript: \(url.path)")
+            }
+        }
+    }
+
+    struct Dump: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Read a verified golden raw EEPROM image (8,864 bytes) from a connected GMR5-X (read-only)."
+        )
+
+        @Argument(help: "Serial device path (e.g. /dev/cu.usbserial-...).") var port: String
+        @Argument(help: "Destination raw .bin file path.") var output: String
+
+        func run() async throws {
+            let proto = THUV88Protocol(portPath: port)
+            print("Reading GMR5-X on \(port) at \(THUV88Protocol.baudRate) baud…")
+            let (image, modelID) = try await proto.readRawImage()
+            let url = URL(fileURLWithPath: output)
+            try image.write(to: url, options: .atomic)
+            let sha = GoldenBackupStore.sha256(of: image)
+            print("Model ID: \(modelID)")
+            print("Read \(image.count) bytes -> \(url.path)")
+            print("SHA-256:  \(sha)")
+        }
+    }
+
+    struct Decode: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Decode a raw 8,864-byte GMR5-X EEPROM dump and print populated channels."
+        )
+
+        @Argument(help: "Raw .bin EEPROM dump file.") var file: String
+        @Option(help: "Optional output .gmr5x JSON codeplug path.") var output: String?
+
+        func run() throws {
+            let data = try Data(contentsOf: URL(fileURLWithPath: file))
+            let codeplug = try THUV88MemoryMap.decode(data)
+            let active = codeplug.populatedChannels
+            print("Decoded \(active.count) active channels (of \(GMR5XChannel.maxChannels) slots).")
+            for ch in active {
+                let txText = ch.effectiveTXFrequencyMHz.map { GMRSBandPlan.formatFrequency($0) } ?? "RX-ONLY"
+                let rxT = ch.rxTone.shortText.padding(toLength: 7, withPad: " ", startingAt: 0)
+                let txT = ch.txTone.shortText.padding(toLength: 7, withPad: " ", startingAt: 0)
+                let pwr = ch.power.rawValue.padding(toLength: 4, withPad: " ", startingAt: 0)
+                let bw = (ch.bandwidth == .narrow ? "NFM" : "FM ").padding(toLength: 3, withPad: " ", startingAt: 0)
+                print(String(format: "  CH %3d: %@ / %@  RX:%@ TX:%@  %@ %@  %@",
+                             ch.number,
+                             GMRSBandPlan.formatFrequency(ch.rxFrequencyMHz),
+                             txText,
+                             rxT,
+                             txT,
+                             pwr,
+                             bw,
+                             ch.name))
+            }
+            if let output {
+                let url = URL(fileURLWithPath: output)
+                try codeplug.encodeJSON().write(to: url, options: .atomic)
+                print("Wrote codeplug JSON: \(url.path)")
             }
         }
     }

@@ -35,7 +35,11 @@ public enum CHIRPCsv {
             case .off: "off"
             }
             let modeStr = ch.bandwidth == .narrow ? "NFM" : "FM"
-            let powerStr = ch.power == .low ? "0.5W" : "5.0W"
+            let powerStr: String = switch ch.power {
+            case .low: "0.5W"
+            case .mid: "2.5W"
+            case .high: "5.0W"
+            }
             let skipStr = ch.scanSkip ? "S" : ""
             let fields = [
                 String(ch.number),
@@ -125,7 +129,11 @@ public enum CHIRPCsv {
             let bandwidth: Bandwidth = field(modeIdx).uppercased() == "NFM" ? .narrow : .wide
             let skip = field(skipIdx).uppercased() == "S"
             let powerRaw = field(powerIdx).uppercased().replacingOccurrences(of: "W", with: "")
-            let power: PowerLevel = (Double(powerRaw).map { $0 <= 1.0 } ?? false) ? .low : .high
+            let power: PowerLevel = switch Double(powerRaw) {
+            case let w? where w <= 1.0: .low
+            case let w? where w <= 3.5: .mid
+            default: .high
+            }
 
             result.append(GMR5XChannel(
                 number: number,
