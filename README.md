@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/macgmr5x-icon.png" width="128" height="128" alt="MacGMR5X icon: a handheld radio inside a console bezel with amber signal arcs"></p>
+
 # MacGMR5X
 
 Native macOS (SwiftUI) programmer for the **Rugged Radios GMR5-X** (FCC ID `2AWYH-GMR5X`) GMRS
