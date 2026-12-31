@@ -149,17 +149,24 @@ public actor THUV88Protocol: GMR5XProtocol {
     }
 
     private func identify(_ port: RawSerialPort) async throws -> String {
-        await port.flush()
-        try await port.write(Self.identFrame)
-        let resp = try await readExact(port, count: 36, timeoutMS: 2000)
-        guard resp.count == 36,
-              resp.prefix(5) == Data([0xFE, 0xFE, 0xEF, 0xEE, 0xE1]),
-              resp.last == 0xFD else {
-            throw ProtocolError.badIdent(resp.isEmpty ? "no response" : ProbeExchange.hex(resp))
+        var lastResp = Data()
+        for attempt in 0..<3 {
+            if attempt > 0 {
+                try? await Task.sleep(for: .milliseconds(600))
+            }
+            await port.flush()
+            try await port.write(Self.identFrame)
+            let resp = try await readExact(port, count: 36, timeoutMS: 1500)
+            if resp.count == 36,
+               resp.prefix(5) == Data([0xFE, 0xFE, 0xEF, 0xEE, 0xE1]),
+               resp.last == 0xFD {
+                let rawID = Data(resp[5..<(resp.count - 1)]).prefix { $0 != 0 }
+                let model = String(decoding: rawID, as: UTF8.self)
+                return model.isEmpty ? "UV3X" : model
+            }
+            lastResp = resp
         }
-        let rawID = Data(resp[5..<(resp.count - 1)]).prefix { $0 != 0 }
-        let model = String(decoding: rawID, as: UTF8.self)
-        return model.isEmpty ? "UV3X" : model
+        throw ProtocolError.badIdent(lastResp.isEmpty ? "no response" : ProbeExchange.hex(lastResp))
     }
 
     private func readExact(_ port: RawSerialPort, count: Int, timeoutMS: Int32) async throws -> Data {
@@ -369,15 +376,14 @@ public enum THUV88MemoryMap {
             f1 = (f1 & 0x03) | (powerBits << 6) | (modeBits << 4) | (bLockBits << 2)
             out[off + 12] = f1
 
-            // Name: 6 bytes in channel record + 10 bytes in extra_name table.
-            let padded = ch.name.prefix(16).padding(toLength: 16, withPad: " ", startingAt: 0)
-            let bytes = Array(padded.utf8.prefix(16))
+            // Name: 6 bytes in channel record + 10 bytes in extra_name table, NUL-padded to match factory format.
+            let bytes = Array(ch.name.utf8.prefix(16))
             for i in 0..<6 {
-                out[off + 15 + i] = i < bytes.count ? bytes[i] : 0x20
+                out[off + 15 + i] = i < bytes.count ? bytes[i] : 0x00
             }
             let extOff = extraNameBase + index * extraNameStride
             for i in 0..<10 {
-                out[extOff + i] = (i + 6) < bytes.count ? bytes[i + 6] : 0x20
+                out[extOff + i] = (i + 6) < bytes.count ? bytes[i + 6] : 0x00
             }
         }
         return out

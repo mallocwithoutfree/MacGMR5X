@@ -15,9 +15,13 @@ handheld radio, built with the same architecture and safety rules as `MacSDS`.
     decoding all 83 factory channels (`1`–`22` × 3 tones, `RPT 15`–`RPT 22`, `R PISMO`, `RGLAMIS`,
     and `WEATHER1`–`WEATHER7`), 16-character names (`name[6]` + `extra_name[10]`), and active/skip
     bitmaps.
-  - Writes patch ONLY changed channel fields and bitmaps on top of the last read raw image (skipping
-    `0x1680..<0x1940` just like the official programmer and CHIRP's `th_uv88`), after saving a
-    SHA-256 verified golden raw backup.
+  - **Round-trip write verified on hardware (2026-12-31):** added `CH 100` (`MACGMR5X TEST`,
+    `146.5200 MHz`, RX Only, skip), read back and verified every byte, then restored the exact
+    golden image (8,863/8,864 bytes identical; only firmware work-mode byte `0x1143` changed
+    `0x05 → 0x01` on reboot).
+  - Writes patch ONLY changed channel fields and bitmaps on top of the last read raw image (NUL-padded
+    16-char names, skipping `0x1680..<0x1940` just like the official programmer and CHIRP's `th_uv88`),
+    after saving a SHA-256 verified golden raw backup.
 - **Included:**
   - Full 200-channel codeplug model (`GMR5XCodeplug`, `.gmr5x` JSON) with factory-style GMRS preset.
   - FCC Part 95E GMRS band plan, 50-tone CTCSS and 104-code DCS (N/I) tables, and live compliance
