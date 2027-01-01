@@ -57,6 +57,11 @@ struct ContentView: View {
                     }
                     .tag(SidebarDestination.probe)
                 }
+
+                Section("Help") {
+                    Label("Field Guide", systemImage: "book")
+                        .tag(SidebarDestination.help)
+                }
             }
             .navigationSplitViewColumnWidth(min: 210, ideal: 235)
         } detail: {
@@ -69,6 +74,8 @@ struct ContentView: View {
                 BackupsView()
             case .probe:
                 ProbeLabView()
+            case .help:
+                HelpView()
             }
         }
         .toolbar {

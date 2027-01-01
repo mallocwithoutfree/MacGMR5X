@@ -9,6 +9,7 @@ enum SidebarDestination: Hashable {
     case settings
     case backups
     case probe
+    case help
 }
 
 struct LogLine: Identifiable, Sendable {

@@ -33,6 +33,10 @@ struct MacGMR5XApp: App {
                 Button("Back Up Codeplug Now") { model.backupNow() }
                 Button("Refresh Serial Ports") { model.refreshSerialPorts() }
             }
+            CommandGroup(replacing: .help) {
+                Button("MacGMR5X Field Guide") { model.selection = .help }
+                    .keyboardShortcut("?", modifiers: .command)
+            }
         }
     }
 }
