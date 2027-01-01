@@ -9,31 +9,70 @@ struct RadioSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Radio Settings").font(.title2.weight(.semibold))
+                Text("Audio, transmit, scan, work-mode, display, key-lock, and boot message settings read and write directly on the GMR5-X (B1.93 / TH-UV88).")
+                    .font(.callout).foregroundStyle(.secondary)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), alignment: .top)], spacing: 16) {
-                    Panel(title: "Audio & Squelch", symbol: "speaker.wave.2") {
-                        Stepper("Squelch level: \(model.codeplug.settings.squelchLevel)", value: $model.codeplug.settings.squelchLevel, in: 0...9)
+                    Panel(title: "Audio, Squelch & VOX", symbol: "speaker.wave.2") {
+                        Stepper("Squelch level: \(model.codeplug.settings.squelchLevel == 0 ? "Off" : "\(model.codeplug.settings.squelchLevel)")",
+                                value: $model.codeplug.settings.squelchLevel, in: 0...9)
                         Toggle("VOX hands-free transmit", isOn: $model.codeplug.settings.voxEnabled)
-                        if model.codeplug.settings.voxEnabled {
-                            Stepper("VOX sensitivity: \(model.codeplug.settings.voxLevel)", value: $model.codeplug.settings.voxLevel, in: 1...10)
-                        }
+                        Stepper("VOX sensitivity: \(model.codeplug.settings.voxLevel)", value: $model.codeplug.settings.voxLevel, in: 1...7)
+                        Stepper(String(format: "VOX delay: %.1f s", model.codeplug.settings.voxDelaySeconds),
+                                value: $model.codeplug.settings.voxDelaySeconds, in: 0.5...5.0, step: 0.5)
                         Toggle("Roger beep", isOn: $model.codeplug.settings.rogerBeep)
                         Toggle("Key beep", isOn: $model.codeplug.settings.keyBeep)
                         Toggle("Voice prompts", isOn: $model.codeplug.settings.voicePrompts)
+                        Toggle("Radio monitor (FM dual wait)", isOn: $model.codeplug.settings.radioMonitor)
                         Toggle("Squelch tail elimination", isOn: $model.codeplug.settings.tailElimination)
                     }
 
-                    Panel(title: "Transmit & Scan", symbol: "dot.radiowaves.left.and.right") {
+                    Panel(title: "Transmit, Scan & Work Mode", symbol: "dot.radiowaves.left.and.right") {
                         Stepper("Timeout timer: \(model.codeplug.settings.timeOutTimerSeconds == 0 ? "Off" : "\(model.codeplug.settings.timeOutTimerSeconds) s")",
-                                value: $model.codeplug.settings.timeOutTimerSeconds, in: 0...600, step: 15)
+                                value: $model.codeplug.settings.timeOutTimerSeconds, in: 0...270, step: 30)
+                        Picker("Priority transmit", selection: $model.codeplug.settings.priorityTransmit) {
+                            ForEach(PriorityTransmitMode.allCases) { m in Text(m.rawValue).tag(m) }
+                        }
                         Picker("Scan resume", selection: $model.codeplug.settings.scanResume) {
                             ForEach(ScanResumeMode.allCases) { m in Text(m.rawValue).tag(m) }
                         }
                         Toggle("Dual watch (A/B)", isOn: $model.codeplug.settings.dualWatch)
-                        Stepper("Default CH A: \(model.codeplug.settings.defaultChannelA)", value: $model.codeplug.settings.defaultChannelA, in: 1...200)
-                        Stepper("Default CH B: \(model.codeplug.settings.defaultChannelB)", value: $model.codeplug.settings.defaultChannelB, in: 1...200)
+                        Stepper("Default CH A (slot): \(model.codeplug.settings.defaultChannelA)", value: $model.codeplug.settings.defaultChannelA, in: 1...200)
+                        Toggle("Band A in Channel (MR) mode", isOn: $model.codeplug.settings.channelModeA)
+                        Stepper("Default CH B (slot): \(model.codeplug.settings.defaultChannelB)", value: $model.codeplug.settings.defaultChannelB, in: 1...200)
+                        Toggle("Band B in Channel (MR) mode", isOn: $model.codeplug.settings.channelModeB)
+                        Text("Note: GMR5-X B1.93 resets the A/B band selector to B when exiting write mode, so Default CH B appears right after programming.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
 
-                    Panel(title: "Side Keys (P1 / P2)", symbol: "button.horizontal") {
+                    Panel(title: "Display, Power & Key Lock", symbol: "battery.100") {
+                        Picker("Display mode", selection: $model.codeplug.settings.displayMode) {
+                            ForEach(DisplayMode.allCases) { m in Text(m.rawValue).tag(m) }
+                        }
+                        Picker("LED backlight mode", selection: $model.codeplug.settings.ledMode) {
+                            ForEach(LEDDisplayMode.allCases) { m in Text(m.rawValue).tag(m) }
+                        }
+                        Picker("Intro screen", selection: $model.codeplug.settings.introScreenMode) {
+                            ForEach(IntroScreenMode.allCases) { m in Text(m.rawValue).tag(m) }
+                        }
+                        TextField("Boot message line 1 (max 15)", text: $model.codeplug.settings.bootMessage)
+                            .textFieldStyle(.roundedBorder)
+                        TextField("Boot message line 2 (max 15)", text: $model.codeplug.settings.bootMessageLine2)
+                            .textFieldStyle(.roundedBorder)
+                        Picker("Battery save", selection: $model.codeplug.settings.batterySaveRatio) {
+                            Text("Off").tag(0)
+                            Text("1:1").tag(1)
+                            Text("1:2").tag(2)
+                            Text("1:4").tag(3)
+                        }
+                        Toggle("Auto key lock", isOn: $model.codeplug.settings.autoKeyLock)
+                        Picker("Key lock mode", selection: $model.codeplug.settings.keyLockMode) {
+                            ForEach(KeyLockMode.allCases) { m in Text(m.rawValue).tag(m) }
+                        }
+                    }
+
+                    Panel(title: "Side Keys & .gmr5x Only", symbol: "button.horizontal") {
+                        Text("Not yet confirmed in GMR5-X B1.93 EEPROM (saved in .gmr5x files only; left untouched on radio write).")
+                            .font(.caption).foregroundStyle(.secondary)
                         Picker("P1 short press", selection: $model.codeplug.settings.p1Short) {
                             ForEach(SideKeyAction.allCases) { a in Text(a.rawValue).tag(a) }
                         }
@@ -46,19 +85,8 @@ struct RadioSettingsView: View {
                         Picker("P2 long press", selection: $model.codeplug.settings.p2Long) {
                             ForEach(SideKeyAction.allCases) { a in Text(a.rawValue).tag(a) }
                         }
-                    }
-
-                    Panel(title: "Display, Battery & Bluetooth", symbol: "battery.100") {
-                        TextField("Boot message", text: $model.codeplug.settings.bootMessage)
-                            .textFieldStyle(.roundedBorder)
-                        Stepper("Backlight: \(model.codeplug.settings.backlightSeconds == 0 ? "Always On" : "\(model.codeplug.settings.backlightSeconds) s")",
-                                value: $model.codeplug.settings.backlightSeconds, in: 0...30, step: 5)
-                        Stepper("Auto key lock: \(model.codeplug.settings.autoLockSeconds == 0 ? "Off" : "\(model.codeplug.settings.autoLockSeconds) s")",
-                                value: $model.codeplug.settings.autoLockSeconds, in: 0...60, step: 5)
-                        Stepper("Battery save ratio: \(model.codeplug.settings.batterySaveRatio == 0 ? "Off" : "1:\(model.codeplug.settings.batterySaveRatio)")",
-                                value: $model.codeplug.settings.batterySaveRatio, in: 0...4)
-                        Toggle("Bluetooth headsets", isOn: $model.codeplug.settings.bluetoothEnabled)
                         Toggle("NOAA Weather Alert", isOn: $model.codeplug.settings.weatherAlert)
+                        Toggle("Bluetooth headsets", isOn: $model.codeplug.settings.bluetoothEnabled)
                     }
                 }
             }

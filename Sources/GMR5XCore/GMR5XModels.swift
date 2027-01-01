@@ -196,31 +196,123 @@ public enum ScanResumeMode: String, Codable, CaseIterable, Sendable, Identifiabl
     public var id: String { rawValue }
 }
 
+public enum DisplayMode: String, Codable, CaseIterable, Sendable, Identifiable {
+    case frequency = "Frequency"
+    case channelNumber = "Channel #"
+    case name = "Name"
+
+    public var id: String { rawValue }
+}
+
+public enum LEDDisplayMode: String, Codable, CaseIterable, Sendable, Identifiable {
+    case off = "Off"
+    case on = "On"
+    case auto = "Auto"
+
+    public var id: String { rawValue }
+}
+
+public enum IntroScreenMode: String, Codable, CaseIterable, Sendable, Identifiable {
+    case off = "Off"
+    case voltage = "Voltage"
+    case message = "Boot Message"
+
+    public var id: String { rawValue }
+}
+
+public enum KeyLockMode: String, Codable, CaseIterable, Sendable, Identifiable {
+    case all = "All"
+    case ptt = "PTT"
+    case key = "Keypad"
+    case keyAndSideKey = "Key & Side Key"
+
+    public var id: String { rawValue }
+}
+
+public enum PriorityTransmitMode: String, Codable, CaseIterable, Sendable, Identifiable {
+    case lastChannel = "Last CH"
+    case mainChannel = "Main CH"
+
+    public var id: String { rawValue }
+}
+
 public struct GMR5XSettings: Codable, Equatable, Sendable {
-    public var squelchLevel: Int = 3              // 0–9
+    // Live-mapped to TH-UV88 / GMR5-X EEPROM (0x1140–0x1142, 0x116C–0x1176, 0x1940–0x195F)
+    public var squelchLevel: Int = 3              // 0 (Off), 1–9
     public var voxEnabled: Bool = false
-    public var voxLevel: Int = 3                  // 1–10
-    public var timeOutTimerSeconds: Int = 60      // 0 (off) or 15–600
-    public var dualWatch: Bool = true
+    public var voxLevel: Int = 5                  // 1–7 on TH-UV88
+    public var voxDelaySeconds: Double = 2.0      // 0.5–5.0 s (step 0.5)
+    public var timeOutTimerSeconds: Int = 60      // 0 (Off), 30–270 s (step 30)
+    public var dualWatch: Bool = false
     public var rogerBeep: Bool = false
-    public var keyBeep: Bool = true
+    public var keyBeep: Bool = false
     public var voicePrompts: Bool = false
+    public var radioMonitor: Bool = true
+    public var autoKeyLock: Bool = false
+    public var keyLockMode: KeyLockMode = .keyAndSideKey
+    public var batterySaveRatio: Int = 0          // 0=Off, 1=1:1, 2=1:2, 3=1:4
+    public var scanResume: ScanResumeMode = .time
+    public var displayMode: DisplayMode = .name
+    public var ledMode: LEDDisplayMode = .auto
+    public var introScreenMode: IntroScreenMode = .voltage
+    public var priorityTransmit: PriorityTransmitMode = .lastChannel
+    public var defaultChannelA: Int = 22          // 1–200 (1-based)
+    public var defaultChannelB: Int = 43          // 1–200 (1-based)
+    public var channelModeA: Bool = true          // true=Channel/MR, false=VFO/Freq
+    public var channelModeB: Bool = true
+    public var bootMessage: String = "UV-88"      // openradioname.name1 (max 15 chars)
+    public var bootMessageLine2: String = "VHF_UHF" // openradioname.name2 (max 15 chars)
+    public var tailElimination: Bool = false
+
+    // Offline / .gmr5x metadata (not mapped in TH-UV88 B1.93 EEPROM)
     public var backlightSeconds: Int = 10         // 0 (always on) or 5–30
-    public var batterySaveRatio: Int = 2          // 0 (off), 1–4
-    public var scanResume: ScanResumeMode = .carrier
     public var weatherAlert: Bool = true
     public var bluetoothEnabled: Bool = true
     public var autoLockSeconds: Int = 0           // 0 (off) or 5–60
-    public var defaultChannelA: Int = 1
-    public var defaultChannelB: Int = 15
     public var p1Short: SideKeyAction = .monitor
     public var p1Long: SideKeyAction = .flashlight
     public var p2Short: SideKeyAction = .weather
     public var p2Long: SideKeyAction = .powerToggle
-    public var bootMessage: String = "GMR5-X"
-    public var tailElimination: Bool = true
 
     public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = GMR5XSettings()
+        squelchLevel = try c.decodeIfPresent(Int.self, forKey: .squelchLevel) ?? d.squelchLevel
+        voxEnabled = try c.decodeIfPresent(Bool.self, forKey: .voxEnabled) ?? d.voxEnabled
+        voxLevel = try c.decodeIfPresent(Int.self, forKey: .voxLevel) ?? d.voxLevel
+        voxDelaySeconds = try c.decodeIfPresent(Double.self, forKey: .voxDelaySeconds) ?? d.voxDelaySeconds
+        timeOutTimerSeconds = try c.decodeIfPresent(Int.self, forKey: .timeOutTimerSeconds) ?? d.timeOutTimerSeconds
+        dualWatch = try c.decodeIfPresent(Bool.self, forKey: .dualWatch) ?? d.dualWatch
+        rogerBeep = try c.decodeIfPresent(Bool.self, forKey: .rogerBeep) ?? d.rogerBeep
+        keyBeep = try c.decodeIfPresent(Bool.self, forKey: .keyBeep) ?? d.keyBeep
+        voicePrompts = try c.decodeIfPresent(Bool.self, forKey: .voicePrompts) ?? d.voicePrompts
+        radioMonitor = try c.decodeIfPresent(Bool.self, forKey: .radioMonitor) ?? d.radioMonitor
+        autoKeyLock = try c.decodeIfPresent(Bool.self, forKey: .autoKeyLock) ?? d.autoKeyLock
+        keyLockMode = try c.decodeIfPresent(KeyLockMode.self, forKey: .keyLockMode) ?? d.keyLockMode
+        batterySaveRatio = try c.decodeIfPresent(Int.self, forKey: .batterySaveRatio) ?? d.batterySaveRatio
+        scanResume = try c.decodeIfPresent(ScanResumeMode.self, forKey: .scanResume) ?? d.scanResume
+        displayMode = try c.decodeIfPresent(DisplayMode.self, forKey: .displayMode) ?? d.displayMode
+        ledMode = try c.decodeIfPresent(LEDDisplayMode.self, forKey: .ledMode) ?? d.ledMode
+        introScreenMode = try c.decodeIfPresent(IntroScreenMode.self, forKey: .introScreenMode) ?? d.introScreenMode
+        priorityTransmit = try c.decodeIfPresent(PriorityTransmitMode.self, forKey: .priorityTransmit) ?? d.priorityTransmit
+        defaultChannelA = try c.decodeIfPresent(Int.self, forKey: .defaultChannelA) ?? d.defaultChannelA
+        defaultChannelB = try c.decodeIfPresent(Int.self, forKey: .defaultChannelB) ?? d.defaultChannelB
+        channelModeA = try c.decodeIfPresent(Bool.self, forKey: .channelModeA) ?? d.channelModeA
+        channelModeB = try c.decodeIfPresent(Bool.self, forKey: .channelModeB) ?? d.channelModeB
+        bootMessage = try c.decodeIfPresent(String.self, forKey: .bootMessage) ?? d.bootMessage
+        bootMessageLine2 = try c.decodeIfPresent(String.self, forKey: .bootMessageLine2) ?? d.bootMessageLine2
+        tailElimination = try c.decodeIfPresent(Bool.self, forKey: .tailElimination) ?? d.tailElimination
+        backlightSeconds = try c.decodeIfPresent(Int.self, forKey: .backlightSeconds) ?? d.backlightSeconds
+        weatherAlert = try c.decodeIfPresent(Bool.self, forKey: .weatherAlert) ?? d.weatherAlert
+        bluetoothEnabled = try c.decodeIfPresent(Bool.self, forKey: .bluetoothEnabled) ?? d.bluetoothEnabled
+        autoLockSeconds = try c.decodeIfPresent(Int.self, forKey: .autoLockSeconds) ?? d.autoLockSeconds
+        p1Short = try c.decodeIfPresent(SideKeyAction.self, forKey: .p1Short) ?? d.p1Short
+        p1Long = try c.decodeIfPresent(SideKeyAction.self, forKey: .p1Long) ?? d.p1Long
+        p2Short = try c.decodeIfPresent(SideKeyAction.self, forKey: .p2Short) ?? d.p2Short
+        p2Long = try c.decodeIfPresent(SideKeyAction.self, forKey: .p2Long) ?? d.p2Long
+    }
 }
 
 public struct GMR5XCodeplug: Codable, Equatable, Sendable {
@@ -415,24 +507,35 @@ public struct CodeplugDiff: Sendable, Equatable {
         cmp("Squelch", o.squelchLevel, n.squelchLevel)
         cmp("VOX", o.voxEnabled, n.voxEnabled)
         cmp("VOX level", o.voxLevel, n.voxLevel)
+        cmp("VOX delay (s)", o.voxDelaySeconds, n.voxDelaySeconds)
         cmp("Timeout timer (s)", o.timeOutTimerSeconds, n.timeOutTimerSeconds)
         cmp("Dual watch", o.dualWatch, n.dualWatch)
         cmp("Roger beep", o.rogerBeep, n.rogerBeep)
         cmp("Key beep", o.keyBeep, n.keyBeep)
         cmp("Voice prompts", o.voicePrompts, n.voicePrompts)
+        cmp("Radio monitor", o.radioMonitor, n.radioMonitor)
+        cmp("Auto key lock", o.autoKeyLock, n.autoKeyLock)
+        cmp("Key lock mode", o.keyLockMode.rawValue, n.keyLockMode.rawValue)
         cmp("Backlight (s)", o.backlightSeconds, n.backlightSeconds)
         cmp("Battery save", o.batterySaveRatio, n.batterySaveRatio)
         cmp("Scan resume", o.scanResume.rawValue, n.scanResume.rawValue)
+        cmp("Display mode", o.displayMode.rawValue, n.displayMode.rawValue)
+        cmp("LED mode", o.ledMode.rawValue, n.ledMode.rawValue)
+        cmp("Intro screen", o.introScreenMode.rawValue, n.introScreenMode.rawValue)
+        cmp("Priority TX", o.priorityTransmit.rawValue, n.priorityTransmit.rawValue)
         cmp("Weather alert", o.weatherAlert, n.weatherAlert)
         cmp("Bluetooth", o.bluetoothEnabled, n.bluetoothEnabled)
         cmp("Auto lock (s)", o.autoLockSeconds, n.autoLockSeconds)
         cmp("Default CH A", o.defaultChannelA, n.defaultChannelA)
         cmp("Default CH B", o.defaultChannelB, n.defaultChannelB)
+        cmp("CH mode A", o.channelModeA, n.channelModeA)
+        cmp("CH mode B", o.channelModeB, n.channelModeB)
         cmp("P1 short", o.p1Short.rawValue, n.p1Short.rawValue)
         cmp("P1 long", o.p1Long.rawValue, n.p1Long.rawValue)
         cmp("P2 short", o.p2Short.rawValue, n.p2Short.rawValue)
         cmp("P2 long", o.p2Long.rawValue, n.p2Long.rawValue)
         cmp("Boot message", o.bootMessage, n.bootMessage)
+        cmp("Boot message line 2", o.bootMessageLine2, n.bootMessageLine2)
         cmp("Tail elimination", o.tailElimination, n.tailElimination)
 
         return CodeplugDiff(channelChanges: chChanges, settingChanges: sChanges)

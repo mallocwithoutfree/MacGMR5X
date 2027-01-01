@@ -220,10 +220,15 @@ public enum THUV88MemoryMap {
     public static let channelBase = 0x0000
     public static let channelStride = 21
     public static let channelCount = 200
+    public static let workModeBase = 0x1140
+    public static let basicSettingsBase = 0x116C
     public static let availBitmapBase = 0x1180
     public static let skipBitmapBase = 0x11A0
     public static let bitmapLength = 26
     public static let openNameBase = 0x1940
+    public static let openName1Base = 0x1940
+    public static let openName2Base = 0x1950
+    public static let openNameStride = 16
     public static let extraNameBase = 0x1960
     public static let extraNameStride = 10
 
@@ -316,12 +321,179 @@ public enum THUV88MemoryMap {
         }
 
         let activeCount = channels.filter { !$0.isEmpty }.count
+        let settings = decodeSettings(from: image)
         return GMR5XCodeplug(
             channels: channels,
-            settings: GMR5XSettings(),
+            settings: settings,
             notes: "Read from GMR5-X (\(modelID)) via TH-UV88 protocol.",
             sourceDescription: "GMR5-X \(modelID) (\(activeCount) / \(channelCount) channels)"
         )
+    }
+
+    /// Decodes verified TH-UV88 work-mode (`0x1140–0x1142`), basic (`0x116C–0x1176`),
+    /// and boot-message (`0x1940–0x195F`) fields. `0x1160–0x116B` and `0x1143` are left untouched.
+    static func decodeSettings(from image: Data) -> GMR5XSettings {
+        var s = GMR5XSettings()
+
+        // 0x1140..0x1142: workmodesettings (CHIRP MSB-first bitfields)
+        let b1140 = image[workModeBase]
+        s.channelModeB = (b1140 & 0x20) != 0
+        s.channelModeA = (b1140 & 0x10) != 0
+        s.defaultChannelA = min(200, max(1, Int(image[workModeBase + 1]) + 1))
+        s.defaultChannelB = min(200, max(1, Int(image[workModeBase + 2]) + 1))
+
+        // 0x116C: sqlLevel (low nibble)
+        s.squelchLevel = min(9, Int(image[0x116C] & 0x0F))
+
+        // 0x116D: beep(bit7), callKind(6..5), introScreen(4..3), unk2(2..1), txChSelect(bit0)
+        let b116d = image[0x116D]
+        s.keyBeep = (b116d & 0x80) != 0
+        s.introScreenMode = switch (b116d >> 3) & 0x03 {
+        case 1: .voltage
+        case 2: .message
+        default: .off
+        }
+        s.priorityTransmit = (b116d & 0x01) != 0 ? .mainChannel : .lastChannel
+
+        // 0x116E: tot (low nibble, 0=Off, 1..9 -> 30..270s)
+        s.timeOutTimerSeconds = min(9, Int(image[0x116E] & 0x0F)) * 30
+
+        // 0x116F: roger(bit6), endToneElim(bit2)
+        let b116f = image[0x116F]
+        s.rogerBeep = (b116f & 0x40) != 0
+        s.tailElimination = (b116f & 0x04) != 0
+
+        // 0x1170: scanResumeTime(7..6), disMode(5..4), scanType(3..2), ledMode(1..0)
+        let b1170 = image[0x1170]
+        s.displayMode = switch (b1170 >> 4) & 0x03 {
+        case 1: .channelNumber
+        case 2: .name
+        default: .frequency
+        }
+        s.scanResume = switch (b1170 >> 2) & 0x03 {
+        case 1: .carrier
+        case 2: .search
+        default: .time
+        }
+        s.ledMode = switch b1170 & 0x03 {
+        case 1: .on
+        case 2: .auto
+        default: .off
+        }
+
+        // 0x1174: swAudio(bit7), radioMoni(bit6), keylock(bit5), dualWait(bit4), unk(bit3), light(2..0)
+        let b1174 = image[0x1174]
+        s.voicePrompts = (b1174 & 0x80) != 0
+        s.radioMonitor = (b1174 & 0x40) != 0
+        s.autoKeyLock = (b1174 & 0x20) != 0
+        s.dualWatch = (b1174 & 0x10) != 0
+
+        // 0x1175: voxSw(bit7), voxDelay(6..3), voxLevel(2..0)
+        let b1175 = image[0x1175]
+        s.voxEnabled = (b1175 & 0x80) != 0
+        let delayIdx = min(9, Int((b1175 >> 3) & 0x0F))
+        s.voxDelaySeconds = Double(delayIdx + 1) * 0.5
+        s.voxLevel = min(7, Int(b1175 & 0x07) + 1)
+
+        // 0x1176: unk(7..4), saveMode(3..2), keyMode(1..0)
+        let b1176 = image[0x1176]
+        s.batterySaveRatio = Int((b1176 >> 2) & 0x03)
+        s.keyLockMode = switch b1176 & 0x03 {
+        case 1: .ptt
+        case 2: .key
+        case 3: .keyAndSideKey
+        default: .all
+        }
+
+        // 0x1940..0x195F: openradioname (two 16-byte space-padded lines)
+        s.bootMessage = decodeASCII(image[openName1Base..<(openName1Base + openNameStride)])
+            .trimmingCharacters(in: .whitespaces)
+        s.bootMessageLine2 = decodeASCII(image[openName2Base..<(openName2Base + openNameStride)])
+            .trimmingCharacters(in: .whitespaces)
+
+        return s
+    }
+
+    static func encodeSettings(_ s: GMR5XSettings, onto out: inout Data) {
+        // 0x1140..0x1142 (leave 0x1143 alone — GMR5-X B1.93 resets A/B selector on write exit)
+        var b1140 = out[workModeBase] & ~0x30
+        if s.channelModeB { b1140 |= 0x20 }
+        if s.channelModeA { b1140 |= 0x10 }
+        out[workModeBase] = b1140
+        out[workModeBase + 1] = UInt8(min(199, max(0, s.defaultChannelA - 1)))
+        out[workModeBase + 2] = UInt8(min(199, max(0, s.defaultChannelB - 1)))
+
+        // 0x116C
+        out[0x116C] = (out[0x116C] & 0xF0) | UInt8(min(9, max(0, s.squelchLevel)))
+
+        // 0x116D
+        var b116d = out[0x116D] & ~0x99
+        if s.keyBeep { b116d |= 0x80 }
+        let introVal: UInt8 = switch s.introScreenMode {
+        case .off: 0
+        case .voltage: 1
+        case .message: 2
+        }
+        b116d |= introVal << 3
+        if s.priorityTransmit == .mainChannel { b116d |= 0x01 }
+        out[0x116D] = b116d
+
+        // 0x116E
+        let totVal = UInt8(min(9, max(0, (s.timeOutTimerSeconds + 15) / 30)))
+        out[0x116E] = (out[0x116E] & 0xF0) | totVal
+
+        // 0x116F
+        var b116f = out[0x116F] & ~0x44
+        if s.rogerBeep { b116f |= 0x40 }
+        if s.tailElimination { b116f |= 0x04 }
+        out[0x116F] = b116f
+
+        // 0x1170
+        var b1170 = out[0x1170] & 0xC0
+        let disVal: UInt8 = switch s.displayMode {
+        case .frequency: 0
+        case .channelNumber: 1
+        case .name: 2
+        }
+        let scanVal: UInt8 = switch s.scanResume {
+        case .time: 0
+        case .carrier: 1
+        case .search: 2
+        }
+        let ledVal: UInt8 = switch s.ledMode {
+        case .off: 0
+        case .on: 1
+        case .auto: 2
+        }
+        b1170 |= (disVal << 4) | (scanVal << 2) | ledVal
+        out[0x1170] = b1170
+
+        // 0x1174 (preserve unk bit 3 and light bits 2..0)
+        var b1174 = out[0x1174] & 0x0F
+        if s.voicePrompts { b1174 |= 0x80 }
+        if s.radioMonitor { b1174 |= 0x40 }
+        if s.autoKeyLock { b1174 |= 0x20 }
+        if s.dualWatch { b1174 |= 0x10 }
+        out[0x1174] = b1174
+
+        // 0x1175
+        let voxDelayIdx = UInt8(min(9, max(0, Int((s.voxDelaySeconds / 0.5).rounded()) - 1)))
+        let voxLevelIdx = UInt8(min(6, max(0, s.voxLevel - 1)))
+        out[0x1175] = (s.voxEnabled ? 0x80 : 0x00) | (voxDelayIdx << 3) | voxLevelIdx
+
+        // 0x1176 (preserve upper nibble)
+        let saveVal = UInt8(min(3, max(0, s.batterySaveRatio)))
+        let keyVal: UInt8 = switch s.keyLockMode {
+        case .all: 0
+        case .ptt: 1
+        case .key: 2
+        case .keyAndSideKey: 3
+        }
+        out[0x1176] = (out[0x1176] & 0xF0) | (saveVal << 2) | keyVal
+
+        // 0x1940..0x195F (15 ASCII chars + trailing space, matching TH-UV88 _name_validate)
+        writeSpacePaddedASCII(&out, s.bootMessage, at: openName1Base, length: openNameStride)
+        writeSpacePaddedASCII(&out, s.bootMessageLine2, at: openName2Base, length: openNameStride)
     }
 
     /// Patches channels and avail/skip bitmaps onto a copy of `base`, keeping all untouched bytes intact.
@@ -386,10 +558,19 @@ public enum THUV88MemoryMap {
                 out[extOff + i] = (i + 6) < bytes.count ? bytes[i + 6] : 0x00
             }
         }
+        encodeSettings(codeplug.settings, onto: &out)
         return out
     }
 
     // MARK: Helpers
+
+    private static func writeSpacePaddedASCII(_ data: inout Data, _ text: String, at offset: Int, length: Int) {
+        let maxChars = max(0, length - 1)
+        let bytes = Array(text.utf8.prefix(maxChars))
+        for i in 0..<length {
+            data[offset + i] = i < bytes.count ? bytes[i] : 0x20
+        }
+    }
 
     private static func decodeTone(_ raw12: UInt16, inverted: Bool) -> ToneSetting {
         if raw12 > 2600 || raw12 == 0 {

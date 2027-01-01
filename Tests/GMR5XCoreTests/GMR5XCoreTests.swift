@@ -211,5 +211,109 @@ struct THUV88Tests {
         #expect(cp.channels[75].name == "RGLAMIS")
         #expect(cp.channels[76].name == "WEATHER1")
         #expect(cp.channels[76].duplex == .off)
+
+        // Verify real golden settings decoded accurately
+        #expect(cp.settings.squelchLevel == 3)
+        #expect(cp.settings.timeOutTimerSeconds == 60)
+        #expect(cp.settings.defaultChannelA == 22)
+        #expect(cp.settings.defaultChannelB == 43)
+        #expect(cp.settings.displayMode == .name)
+        #expect(cp.settings.ledMode == .auto)
+        #expect(cp.settings.introScreenMode == .voltage)
+        #expect(cp.settings.keyLockMode == .keyAndSideKey)
+        #expect(cp.settings.bootMessage == "UV-88")
+        #expect(cp.settings.bootMessageLine2 == "VHF_UHF")
+
+        // Unmodified round-trip must preserve EVERY byte of the golden dump
+        let reencoded = try THUV88MemoryMap.encode(cp, onto: raw)
+        let diffs = (0..<raw.count).filter { reencoded[$0] != raw[$0] }
+        #expect(diffs.isEmpty)
+    }
+
+    @Test("Round-trips all mapped TH-UV88 settings and preserves untouched bytes")
+    func settingsRoundTrip() throws {
+        var base = Data(repeating: 0x00, count: THUV88Protocol.memorySize)
+        base[0x1140] = 0x08   // preserve unk2
+        base[0x1143] = 0x05   // untouched A/B byte
+        base[0x1160] = 0x02   // untouched sidekey/GMR5X region
+        base[0x116C] = 0x20   // preserve offFreqVoltage nibble
+        base[0x116D] = 0x06   // preserve unk2
+        base[0x1174] = 0x07   // preserve light color bits
+        base[0x1176] = 0xA0   // preserve upper nibble
+
+        var cp = GMR5XCodeplug(channels: [])
+        cp.settings.squelchLevel = 7
+        cp.settings.keyBeep = true
+        cp.settings.introScreenMode = .message
+        cp.settings.priorityTransmit = .mainChannel
+        cp.settings.timeOutTimerSeconds = 180
+        cp.settings.rogerBeep = true
+        cp.settings.tailElimination = true
+        cp.settings.displayMode = .channelNumber
+        cp.settings.scanResume = .carrier
+        cp.settings.ledMode = .on
+        cp.settings.voicePrompts = true
+        cp.settings.radioMonitor = false
+        cp.settings.autoKeyLock = true
+        cp.settings.dualWatch = true
+        cp.settings.voxEnabled = true
+        cp.settings.voxDelaySeconds = 3.5
+        cp.settings.voxLevel = 6
+        cp.settings.batterySaveRatio = 3
+        cp.settings.keyLockMode = .ptt
+        cp.settings.defaultChannelA = 22
+        cp.settings.defaultChannelB = 8
+        cp.settings.channelModeA = true
+        cp.settings.channelModeB = false
+        cp.settings.bootMessage = "BIGJIM"
+        cp.settings.bootMessageLine2 = "GMRS5X"
+
+        let encoded = try THUV88MemoryMap.encode(cp, onto: base)
+        #expect(encoded[0x1140] & 0x0F == 0x08)
+        #expect(encoded[0x1143] == 0x05)
+        #expect(encoded[0x1160] == 0x02)
+        #expect(encoded[0x116C] & 0xF0 == 0x20)
+        #expect(encoded[0x116D] & 0x06 == 0x06)
+        #expect(encoded[0x1174] & 0x07 == 0x07)
+        #expect(encoded[0x1176] & 0xF0 == 0xA0)
+
+        let decoded = try THUV88MemoryMap.decode(encoded, modelID: "UV3X")
+        #expect(decoded.settings.squelchLevel == 7)
+        #expect(decoded.settings.keyBeep == true)
+        #expect(decoded.settings.introScreenMode == .message)
+        #expect(decoded.settings.priorityTransmit == .mainChannel)
+        #expect(decoded.settings.timeOutTimerSeconds == 180)
+        #expect(decoded.settings.rogerBeep == true)
+        #expect(decoded.settings.tailElimination == true)
+        #expect(decoded.settings.displayMode == .channelNumber)
+        #expect(decoded.settings.scanResume == .carrier)
+        #expect(decoded.settings.ledMode == .on)
+        #expect(decoded.settings.voicePrompts == true)
+        #expect(decoded.settings.radioMonitor == false)
+        #expect(decoded.settings.autoKeyLock == true)
+        #expect(decoded.settings.dualWatch == true)
+        #expect(decoded.settings.voxEnabled == true)
+        #expect(abs(decoded.settings.voxDelaySeconds - 3.5) < 0.001)
+        #expect(decoded.settings.voxLevel == 6)
+        #expect(decoded.settings.batterySaveRatio == 3)
+        #expect(decoded.settings.keyLockMode == .ptt)
+        #expect(decoded.settings.defaultChannelA == 22)
+        #expect(decoded.settings.defaultChannelB == 8)
+        #expect(decoded.settings.channelModeA == true)
+        #expect(decoded.settings.channelModeB == false)
+        #expect(decoded.settings.bootMessage == "BIGJIM")
+        #expect(decoded.settings.bootMessageLine2 == "GMRS5X")
+    }
+
+    @Test("Decodes legacy .gmr5x JSON missing newer settings keys")
+    func legacySettingsJSON() throws {
+        let json = """
+        {"schemaVersion":1,"model":"Rugged Radios GMR5-X","fccID":"2AWYH-GMR5X","notes":"","modifiedAt":"2026-12-30T00:00:00Z","sourceDescription":"Legacy","channels":[],"settings":{"squelchLevel":4,"rogerBeep":true}}
+        """
+        let cp = try GMR5XCodeplug.decodeJSON(Data(json.utf8))
+        #expect(cp.settings.squelchLevel == 4)
+        #expect(cp.settings.rogerBeep == true)
+        #expect(cp.settings.displayMode == .name)
+        #expect(cp.settings.bootMessage == "UV-88")
     }
 }
