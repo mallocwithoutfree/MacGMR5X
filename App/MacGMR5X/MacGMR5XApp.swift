@@ -5,7 +5,7 @@ struct MacGMR5XApp: App {
     @State private var model = WorkspaceModel()
 
     var body: some Scene {
-        WindowGroup("MacGMR5X") {
+        WindowGroup("MacGMRS") {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 1020, minHeight: 680)
@@ -34,7 +34,7 @@ struct MacGMR5XApp: App {
                 Button("Refresh Serial Ports") { model.refreshSerialPorts() }
             }
             CommandGroup(replacing: .help) {
-                Button("MacGMR5X Field Guide") { model.selection = .help }
+                Button("MacGMRS Field Guide") { model.selection = .help }
                     .keyboardShortcut("?", modifiers: .command)
             }
         }

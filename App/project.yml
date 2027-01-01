@@ -1,14 +1,14 @@
-# XcodeGen project for the MacGMR5X app. Generate with: cd App && xcodegen generate
-name: MacGMR5X
+# XcodeGen project for the MacGMRS app. Generate with: cd App && xcodegen generate
+name: MacGMRS
 options:
   deploymentTarget:
     macOS: "27.0"
   createIntermediateGroups: true
 packages:
-  MacGMR5XPackage:
+  MacGMRSPackage:
     path: ..
 targets:
-  MacGMR5X:
+  MacGMRS:
     type: application
     platform: macOS
     sources:
@@ -18,12 +18,12 @@ targets:
         type: file
         buildPhase: resources
     dependencies:
-      - package: MacGMR5XPackage
+      - package: MacGMRSPackage
         product: GMR5XCore
     settings:
       base:
-        PRODUCT_NAME: MacGMR5X
-        PRODUCT_BUNDLE_IDENTIFIER: tv.bigjim.MacGMR5X
+        PRODUCT_NAME: MacGMRS
+        PRODUCT_BUNDLE_IDENTIFIER: tv.bigjim.MacGMRS
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "6.0"
@@ -34,6 +34,6 @@ targets:
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: MacGMR5X
+        INFOPLIST_KEY_CFBundleDisplayName: MacGMRS
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         INFOPLIST_KEY_NSHumanReadableCopyright: "GPL-3.0-or-later"

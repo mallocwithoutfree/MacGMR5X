@@ -91,7 +91,7 @@ struct ContentView: View {
                 } label: {
                     Label(model.hasLivePort ? "Read Radio" : "Read", systemImage: "arrow.down.doc")
                 }
-                .help(model.hasLivePort ? "Read live GMR5-X over USB-serial (saves golden raw backup)" : "Read codeplug from Simulator")
+                .help(model.hasLivePort ? "Read live GMRS radio over USB-serial (saves golden raw backup)" : "Read codeplug from Simulator")
                 .disabled(model.busyMessage != nil)
 
                 Button {
@@ -108,7 +108,7 @@ struct ContentView: View {
             WriteConfirmSheet()
                 .environment(model)
         }
-        .alert("MacGMR5X", isPresented: Binding(
+        .alert("MacGMRS", isPresented: Binding(
             get: { model.alertMessage != nil },
             set: { if !$0 { model.alertMessage = nil } }
         )) {
