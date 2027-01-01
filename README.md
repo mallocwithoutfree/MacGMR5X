@@ -10,10 +10,17 @@ Native macOS (SwiftUI) programmer for everyday **GMRS and FRS** handheld radios 
 - **Live Radio Settings & Golden Backups:** SHA-256 verified raw backups before every write, diff-and-confirm writes, and safe protection of factory calibration regions.
 - **In-App Field Guide (`⌘?`):** Plain-English walkthrough of licensing, FRS vs GMRS, repeaters, and privacy codes (also in [docs/HELP.md](docs/HELP.md)).
 
-## Supported Hardware
+## Supported & Planned GMRS/FRS Hardware
 
-- **Verified live:** `TH-UV88`-compatible GMRS handheld protocol (`57600 8N1` over FTDI Kenwood 2-pin K1 USB-C cable), with 0-diff round-trip verification.
-- Designed with a clean driver protocol layer to add additional GMRS/FRS handhelds over time.
+Only models marked **Verified Live** have been tested on physical hardware. All other models are **untested** — **pull requests (PRs)** with driver modules, dumps, or protocol notes are warmly welcome!
+
+| Family / Protocol | Connection | Status |
+|---|---|---|
+| **`TH-UV88`-compatible GMRS handhelds** | `57600 8N1` · FTDI K1 USB-C cable | **Verified Live** (0-diff round-trip) |
+| **Baofeng UV-5G / GM-15 / GM-5R** | `9600 8N1` · K1 USB-C cable | **Planned · Untested** *(PRs welcome)* |
+| **Retevis RB27 / HA1G / NR30** | K1 / vendor USB | **Planned · Untested** *(PRs welcome)* |
+| **Wouxun KG-935G / KG-UV9G** | FTDI K1 USB cable | **Planned · Untested** *(PRs welcome)* |
+| **Tidradio TD-H3 / TD-H8 (GMRS)** | Direct USB-C serial | **Planned · Untested** *(PRs welcome)* |
 
 ## Build & Test
 
@@ -21,6 +28,10 @@ Native macOS (SwiftUI) programmer for everyday **GMRS and FRS** handheld radios 
 swift test
 zsh tools/release/make-dmg.sh
 ```
+
+## Contributing
+
+Have another GMRS or FRS handheld? Open a **PR** with a driver module, read-only capture, or test notes so we can expand compatibility and mark it verified!
 
 ## License
 
